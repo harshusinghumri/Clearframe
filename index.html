@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clearframe · Video watermark remover</title>
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="nav">
+<a class="brand" href="/" id="home"><img src="icon.svg" width="38" alt="">Clearframe</a>
+<div class="actions"><span class="local"><i></i>Runs locally</span><button id="help"><span data-icon="help"></span>How it works</button></div>
+</div></header>
+<main>
+<input id="file" type="file" accept=".mp4,.m4v,.mov,.mkv,.webm,video/*" hidden>
+<div id="alert" role="alert" hidden></div>
+<section id="landing">
+<div class="intro">
+<h1>Video watermark remover</h1>
+<p>Remove distracting logos and watermarks while keeping your original audio.</p>
+</div>
+<div class="card upload">
+<div id="drop">
+<img width="192" height="114" src="upload.svg" alt="" draggable="false">
+<h2>Drop your video here</h2>
+<p>MP4, MOV, MKV or WebM</p>
+<button id="choose" class="primary"><span data-icon="upload"></span>Choose video</button>
+</div>
+<div class="privacy"><span data-icon="lock"></span>Your video stays on this device</div>
+</div>
+<section class="examples">
+<h3>Try a sample</h3>
+<div class="samples">
+<button data-sample="lake" aria-label="Try Mountain lake, moving sparkle"><img src="lake.jpg" alt=""><span data-icon="play"></span><small>0:06</small></button>
+<button data-sample="coast" aria-label="Try Sunset coast, fixed logo"><img src="coast.jpg" alt=""><span data-icon="play"></span><small>0:06</small></button>
+<button data-sample="hills" aria-label="Try Balloon valley, moving sparkle"><img src="hills.jpg" alt=""><span data-icon="play"></span><small>0:06</small></button>
+</div>
+</section>
+</section>
+
+<section id="waiting" class="card wait" hidden aria-live="polite">
+<div class="spinner"></div><h2 id="phase"></h2><p id="detail"></p>
+<progress id="progress" max="1"></progress><div id="pct"></div>
+<button id="stop" class="secondary">Cancel</button>
+</section>
+
+<section id="editor" hidden>
+<div class="titlebar"><div><h2 class="filename"></h2><p class="meta"></p></div><button class="secondary reset"><span data-icon="return"></span>New video</button></div>
+<div class="grid">
+<div class="card preview">
+<div class="top"><h3>Frame preview</h3><div class="switch"><button id="before">Before</button><button id="after" class="on">After</button></div></div>
+<div class="stage"><div id="picture"><img id="still" alt="Selected video frame" draggable="false"><div id="overlays"></div></div><span id="busy">Updating…</span></div>
+<div class="timeline"><span id="position">0:00</span><input id="time" aria-label="Preview time" type="range" min="0" step="0.01"><span id="duration"></span></div>
+<div class="below"><span id="hint"></span><button id="zoom" title="View full frame"><span data-icon="expand"></span>Inspect</button></div>
+</div>
+<aside class="card controls">
+<h3>Cleanup</h3>
+<label class="check"><input type="checkbox" id="track"><span>Track Gemini sparkles</span></label>
+<p class="muted">Checks the lower right of every frame for moving sparkles.</p>
+<hr>
+<h4>Fixed areas</h4>
+<div id="boxes"></div>
+<button id="draw" class="secondary"><span data-icon="draw"></span><span id="drawText">Draw an area</span></button>
+<p class="muted">Draw a tight box around a stationary logo or text.</p>
+<hr>
+<div class="format"><b>MP4</b><span id="exportInfo"></span></div>
+<button id="export" class="primary"><span data-icon="magic"></span>Export clean video</button>
+</aside>
+</div>
+</section>
+
+<section id="complete" hidden class="card">
+<div class="titlebar"><div><h2>Clean video ready</h2><p id="summary"></p></div><button class="secondary reset">New video</button></div>
+<video id="result" controls playsinline></video>
+<div class="doneActions"><button class="secondary" id="back">Adjust cleanup</button><a id="download" class="primary" download><span data-icon="download"></span>Download MP4</a></div>
+</section>
+</main>
+<dialog id="instructions">
+<button class="close" aria-label="Close"><span data-icon="x"></span></button>
+<h2>How it works</h2>
+<h4>1. Choose a video</h4><p>Clearframe checks eight frames for fixed corner logos and Gemini sparkles. The scan runs on this computer.</p>
+<h4>2. Check the cleanup</h4><p>Scrub through the video and switch between Before and After. Remove incorrect boxes or draw one around a missed fixed logo. The sparkle tracker follows the mark as it moves in the lower right.</p>
+<h4>3. Export and download</h4><p>Keep this tab and the server open until you download the MP4. Compatible audio tracks are copied and others are converted to AAC.</p>
+<p>Opaque logos hide detail. Repaired areas may look soft. Use footage you have permission to edit.</p>
+</dialog>
+<dialog id="large"><button class="close" aria-label="Close"><span data-icon="x"></span></button><img id="full" alt="Full size frame"><button class="secondary" id="compare">Show before</button></dialog>
+</body></html>
