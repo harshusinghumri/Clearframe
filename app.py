@@ -1,12 +1,17 @@
-"""Clearframe local video editor. Run with python app.py."""
+"""Clearframe local image and video editor. Run with python app.py."""
 from engine import *
+import photo
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 import threading, tempfile, mimetypes, time, webbrowser, secrets, base64, shutil, traceback, re, http.client
 
 WEB=ROOT
-PUBLIC_ASSETS=('/app.js', '/coast.jpg', '/coast.mp4', '/hills.jpg', '/hills.mp4', '/icon.svg', '/index.html', '/lake.jpg', '/lake.mp4', '/style.css', '/upload.svg')
+PUBLIC_ASSETS={
+    '/index.html', '/app.js', '/style.css', '/photo.js', '/photo.css',
+    '/icon.svg', '/upload.svg', '/balloons.png', '/coast.jpg', '/coast.mp4',
+    '/hills.jpg', '/hills.mp4', '/lake.jpg', '/lake.mp4',
+}
 CACHE=ROOT/'.sessions'
 CACHE.mkdir(exist_ok=True)
 JOBS={}
@@ -21,6 +26,7 @@ class Job:
         self.out=self.dir/'clean.mp4'
         self.cancel=False
         self.closed=False
+        self.is_photo=False
         self.masks={}
         self.references=[]
         self.touch=time.time()
@@ -34,6 +40,14 @@ class Job:
     def scan(self):
         with self.lock:
             try:
+                if self.is_photo:
+                    self.raw,self.profile,fmt=photo.read_image(self.src)
+                    h,w=self.raw.shape[:2]
+                    self.info=dict(w=w,h=h,format=fmt,photo=True)
+                    self.set('scan',.4)
+                    self.marks=photo.detect(self.raw)
+                    self.set('ready',1,info=self.info,marks=[[x,y,len(m)] for x,y,m,a,q in self.marks])
+                    return
                 self.info=info=probe(self.src)
                 self.moment=0
                 self.raw=None
@@ -61,6 +75,11 @@ class Job:
                 self.masks=ink_masks(samples,boxes)
                 self.set('ready',1,info=info,time=self.moment,boxes=boxes,track=bool(sparkles))
             except Exception as e:self.fail(e)
+    def picture(self,args=None):
+        with self.lock:
+            if not self.is_photo or self.status['state']!='ready':raise ValueError()
+            data=self.raw if args is None else photo.process(self.raw,self.marks,args)
+            return photo.encode_png(data,self.profile)
     def preview(self,args):
         with self.lock:
             t=max(0,min(float(args['time']),self.info['duration']-.001))
@@ -187,12 +206,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=host or self.headers.get('Origin','http://'+host)!='http://'+host or (post and self.headers.get('X-Clearframe')!='1'):
             return self.respond(403,dict(error='Local requests only.'))
         path=urlsplit(self.path).path
-        if not post and path=='/health':return self.respond(200,dict(name='Clearframe',ready=True))
+        if not post and path=='/health':return self.respond(200,dict(name='Clearframe',ready=True,repair=2))
         length=int(self.headers.get('Content-Length',0))
-        if path=='/upload' and post:
+        if path in ('/upload','/photo') and post:
+            if path=='/photo' and length>100*1024*1024:
+                return self.respond(400,dict(error='Choose an image smaller than 100 MB.'))
             if length<1 or length>shutil.disk_usage(CACHE).free-300000000:
                 return self.respond(400,dict(error='Choose a non-empty file that fits on your disk.'))
             j=Job()
+            j.is_photo=path=='/photo'
+            if j.is_photo:j.src=j.dir/'input.image'
             try:
                 with j.src.open('wb') as f:
                     while length>0:
@@ -204,13 +227,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,dict(id=j.id))
             except Exception:
                 discard(j);raise
-        match=re.fullmatch('/([0-9a-f]{32})/(status|preview|export|cancel|result|close)',path)
+        match=re.fullmatch('/([0-9a-f]{32})/(status|preview|export|cancel|result|close|original|repair)',path)
         if match:
             key,action=match.groups()
             j=JOBS.get(key)
-            if not j:return self.respond(404,dict(error='Session expired. Please choose the video again.'))
+            if not j:return self.respond(404,dict(error='Session expired. Please choose the file again.'))
             j.touch=time.time()
             if action=='status' and not post:return self.respond(200,j.status)
+            if j.is_photo:
+                if action=='original' and not post:return self.respond(200,j.picture(),'image/png')
+                if action=='repair' and post and 0<length<=2_000_000:
+                    return self.respond(200,j.picture(json.loads(self.rfile.read(length))),'image/png')
+                if action!='close':raise ValueError()
             if action=='result' and not post and j.status['state']=='done':return self.media(j.out,True)
             if not post or not 0<=length<65536:raise ValueError()
             args=json.loads(self.rfile.read(length) or '{}')
@@ -245,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', {'.js':'text/javascript','.css':'text/css','.mp4':'video/mp4'}.get(p.suffix,mimetypes.guess_type(p.name)[0] or 'application/octet-stream'))
         self.send_header('Cache-Control','no-store' if result or p.suffix in ('.html','.js','.css') else 'private, max-age=600')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
-        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         self.end_headers()
         with p.open('rb') as f:
             f.seek(start)
@@ -262,18 +290,39 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:pass
     do_POST=do_GET
 
+PORT_FILE=CACHE/'clearframe.port'
+def running(port):
+    conn=http.client.HTTPConnection('127.0.0.1',port,timeout=1)
+    try:
+        conn.request('GET','/health')
+        response=conn.getresponse()
+        return response.status==200 and json.loads(response.read(1024))==dict(name='Clearframe',ready=True,repair=2)
+    except (OSError,ValueError,http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+def start_server():
+    # Prefer a stable port below the Windows dynamic port range.
+    ports=[27812,17426,4173]
+    try:
+        last=int(PORT_FILE.read_text(encoding='ascii'))
+        if 1024<=last<=65535 and last not in ports:ports.append(last)
+    except (OSError,ValueError):pass
+    for port in ports:
+        if running(port):
+            url=f'http://127.0.0.1:{port}/'
+            print('Clearframe is already running at '+url,flush=True)
+            if '--no-browser' not in sys.argv:webbrowser.open(url)
+            sys.exit(0)
+    for port in [27812,17426,4173,0]:
+        try:return ThreadingHTTPServer(('127.0.0.1',port),Handler)
+        except OSError:
+            if not port:raise
+
 if __name__=='__main__':
-    port=51748
-    if '--no-browser' not in sys.argv:
-        try:
-            conn=http.client.HTTPConnection('127.0.0.1',port,timeout=1)
-            conn.request('GET','/health')
-            if json.loads(conn.getresponse().read(1024)).get('name')=='Clearframe':
-                webbrowser.open(f'http://127.0.0.1:{port}/')
-                sys.exit(0)
-        except (OSError,ValueError,http.client.HTTPException,AttributeError):pass
-    try:server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
-    except OSError:server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    server=start_server()
+    PORT_FILE.write_text(str(server.server_port),encoding='ascii')
     url='http://127.0.0.1:'+str(server.server_port)+'/'
     print('Clearframe is ready at '+url+'  |  Press Ctrl+C to stop.',flush=True)
     for folder in CACHE.glob('clearframe-*'):

@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clearframe · Video watermark remover</title>
+<title>Clearframe · Image and video watermark remover</title>
 <link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="photo.css">
 <script src="app.js" defer></script>
+<script src="photo.js" defer></script>
 </head>
 <body>
 <header><div class="nav">
@@ -13,28 +15,28 @@
 <div class="actions"><span class="local"><i></i>Runs locally</span><button id="help"><span data-icon="help"></span>How it works</button></div>
 </div></header>
 <main>
-<input id="file" type="file" accept=".mp4,.m4v,.mov,.mkv,.webm,video/*" hidden>
+<input id="file" type="file" accept=".jpg,.jpeg,.png,.webp,.mp4,.m4v,.mov,.mkv,.webm,image/jpeg,image/png,image/webp,video/*" hidden>
 <div id="alert" role="alert" hidden></div>
 <section id="landing">
 <div class="intro">
-<h1>Video watermark remover</h1>
-<p>Remove distracting logos and watermarks while keeping your original audio.</p>
+<h1>Watermark remover</h1>
+<p>Remove logos and watermarks from images and videos on your device.</p>
 </div>
 <div class="card upload">
 <div id="drop">
 <img width="192" height="114" src="upload.svg" alt="" draggable="false">
-<h2>Drop your video here</h2>
-<p>MP4, MOV, MKV or WebM</p>
-<button id="choose" class="primary"><span data-icon="upload"></span>Choose video</button>
+<h2>Drop an image or video here</h2>
+<p>JPG, PNG, WebP &nbsp;·&nbsp; MP4, MOV, MKV, WebM</p>
+<button id="choose" class="primary"><span data-icon="upload"></span>Choose file</button>
 </div>
-<div class="privacy"><span data-icon="lock"></span>Your video stays on this device</div>
+<div class="privacy"><span data-icon="lock"></span>Your files stay on this device</div>
 </div>
 <section class="examples">
 <h3>Try a sample</h3>
 <div class="samples">
 <button data-sample="lake" aria-label="Try Mountain lake, moving sparkle"><img src="lake.jpg" alt=""><span data-icon="play"></span><small>0:06</small></button>
 <button data-sample="coast" aria-label="Try Sunset coast, fixed logo"><img src="coast.jpg" alt=""><span data-icon="play"></span><small>0:06</small></button>
-<button data-sample="hills" aria-label="Try Balloon valley, moving sparkle"><img src="hills.jpg" alt=""><span data-icon="play"></span><small>0:06</small></button>
+<button data-sample="balloons" aria-label="Try Balloon valley image"><img src="hills.jpg" alt=""><span data-icon="photo"></span><small>Image</small></button>
 </div>
 </section>
 </section>
@@ -45,6 +47,38 @@
 <button id="stop" class="secondary">Cancel</button>
 </section>
 
+<section id="photoEditor" hidden>
+<div class="titlebar"><div><h2 id="photoName" class="filename"></h2><p id="photoMeta"></p></div><button class="secondary reset"><span data-icon="return"></span>New file</button></div>
+<div class="grid">
+<div class="card preview">
+<div class="top"><h3>Image preview</h3><div class="switch"><button id="photoBefore">Before</button><button id="photoAfter" class="on">After</button></div></div>
+<div class="photoWrap"><div id="photoViewport">
+<div id="photoBoard"><img id="photoView" draggable="false" alt="Image preview"><canvas id="mask"></canvas><div id="brushTip" hidden></div></div>
+</div><span id="working" hidden>Repairing…</span></div>
+<div class="below"><span id="photoHint" role="status"></span>
+<div class="scale"><button id="smaller" aria-label="Zoom out">−</button><button id="fit" title="Fit to window">Fit</button><button id="bigger" aria-label="Zoom in">+</button></div></div>
+</div>
+<aside class="card controls">
+<h3>Image cleanup</h3>
+<div id="sparkles"></div>
+<div id="repairOptions" hidden>
+<div class="switch" role="group" aria-label="Sparkle repair"><button id="natural" class="on" aria-pressed="true">Auto</button><button id="rebuild" aria-pressed="false">Rebuild</button></div>
+<p class="muted" id="repairTip"></p>
+</div>
+<hr>
+<div class="top"><h4>Manual tools</h4><button id="undo" title="Undo last stroke (Ctrl+Z)"><span data-icon="undo"></span>Undo</button></div>
+<div class="switch tools">
+<button data-tool="paint" class="on"><span data-icon="paint"></span>Brush</button><button data-tool="rect"><span data-icon="draw"></span>Box</button><button data-tool="erase"><span data-icon="erase"></span>Eraser</button>
+</div>
+<div id="widthPanel"><label for="diameter">Brush size</label><output id="sizeText"></output><input type="range" id="diameter" min="1" max="160"></div>
+<label id="letterPanel" class="check" hidden><input type="checkbox" id="lettersOnly">Target text only</label>
+<p class="muted" id="toolHelp"></p>
+<div class="top maskLinks"><label><input id="showMask" type="checkbox"> Show selection</label><button id="clearStrokes">Clear</button></div>
+<hr>
+<div class="format"><b>PNG</b><span id="photoSize"></span></div>
+<a id="savePhoto" class="primary" download aria-disabled="true"><span data-icon="download"></span>Download image</a>
+</aside></div>
+</section>
 <section id="editor" hidden>
 <div class="titlebar"><div><h2 class="filename"></h2><p class="meta"></p></div><button class="secondary reset"><span data-icon="return"></span>New video</button></div>
 <div class="grid">
@@ -79,9 +113,9 @@
 <dialog id="instructions">
 <button class="close" aria-label="Close"><span data-icon="x"></span></button>
 <h2>How it works</h2>
-<h4>1. Choose a video</h4><p>Clearframe checks eight frames for fixed corner logos and Gemini sparkles. The scan runs on this computer.</p>
-<h4>2. Check the cleanup</h4><p>Scrub through the video and switch between Before and After. Remove incorrect boxes or draw one around a missed fixed logo. The sparkle tracker follows the mark as it moves in the lower right.</p>
-<h4>3. Export and download</h4><p>Keep this tab and the server open until you download the MP4. Compatible audio tracks are copied and others are converted to AAC.</p>
+<h4>1. Choose an image or video</h4><p>Clearframe scans images for corner sparkles and videos for moving sparkles and fixed logos. Processing stays on your computer.</p>
+<h4>2. Check the cleanup</h4><p>Compare Before and After. For images, paint over a mark or box it in. The eraser removes parts of your selection. For videos, scrub through the clip and draw boxes around missed fixed logos.</p>
+<h4>3. Save your file</h4><p>Download the full-size PNG or export an MP4. Keep the app running until your download finishes.</p>
 <p>Opaque logos hide detail. Repaired areas may look soft. Use footage you have permission to edit.</p>
 </dialog>
 <dialog id="large"><button class="close" aria-label="Close"><span data-icon="x"></span></button><img id="full" alt="Full size frame"><button class="secondary" id="compare">Show before</button></dialog>

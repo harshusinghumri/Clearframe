@@ -1,6 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+  photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/>',
+  paint:'<path d="M9 14 19 3a2 2 0 0 1 3 3L11 16M11 16q-1 5-9 5 2-1 2-4a4 4 0 0 1 7-1Z"/>',
+  erase:'<path d="m3 14 11-11 8 8-10 10H9l-6-6ZM8 9l9 8m-5 4h10"/>',
+  undo:'<path d="m9 4-6 6 6 6m-6-6h11a6 6 0 0 1 0 12"/>',
   help:'<circle cx="12" cy="12" r="9.5"/><path d="M9.2 9a2.85 2.85 0 1 1 4.7 2.2c-1 .8-1.9 1.2-1.9 2.8M12 17h.01"/>',
   lock:'<rect x="5" y="10" width="14" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
   play:'<path d="M5 4q0-2 2-1l13 8q1.4 1 0 2L7 21q-2 1-2-1Z"/>',
@@ -17,7 +21,7 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 let job='',filename='',info=null,areas=[],frames=null,after=true,drawing=false,origin=null,requestId=0,runId=0,upload=null,rendering=false;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function show(id){
-  for(const name of ['landing','waiting','editor','complete'])$(name).hidden=name!==id;
+  for(const name of ['landing','waiting','editor','photoEditor','complete'])$(name).hidden=name!==id;
   $('alert').hidden=true;
   window.scrollTo(0,0);
 }
@@ -33,6 +37,7 @@ async function api(action,data){
   return result
 }
 function reset(){
+  clearPhoto();
   runId++;requestId++;
   if(upload)upload.abort();
   upload=null;
@@ -62,12 +67,12 @@ function progress(title,note,n){
   $('phase').textContent=title;$('detail').textContent=note;
   $('progress').value=n;$('pct').textContent=Math.floor(n*100)+'%';
 }
-function send(file){
+function send(file,photo){
   return new Promise((resolve,reject)=>{
     const xhr=upload=new XMLHttpRequest();
-    xhr.open('POST','/upload');xhr.setRequestHeader('X-Clearframe','1');xhr.responseType='json';
-    xhr.upload.onprogress=e=>{if(e.total)progress('Reading your video',filename,e.loaded/e.total)};
-    xhr.onload=()=>xhr.status===200?resolve(xhr.response.id):reject(Error(xhr.response?.error||'Cannot open video.'));
+    xhr.open('POST',photo?'/photo':'/upload');xhr.setRequestHeader('X-Clearframe','1');xhr.responseType='json';
+    xhr.upload.onprogress=e=>{if(e.total)progress('Reading your file',filename,e.loaded/e.total)};
+    xhr.onload=()=>xhr.status===200?resolve(xhr.response.id):reject(Error(xhr.response?.error||'Cannot open file.'));
     xhr.onerror=()=>reject(Error('Could not reach Clearframe. Make sure the local server is running.'));
     xhr.onabort=()=>reject(Error('Canceled'));
     xhr.send(file)
@@ -76,16 +81,17 @@ function send(file){
 async function start(file,sample){
   const id=++runId;
   show('waiting');$('stop').disabled=false;
-  progress('Reading your video','Preparing local preview…',0);
+  progress('Reading your file','Preparing local preview…',0);
   try{
     if(sample){
-      const res=await fetch('/'+sample+'.mp4');
+      const res=await fetch('/'+sample+(sample==='balloons'?'.png':'.mp4'));
       if(!res.ok)throw Error('Could not load the sample.');
-      file=new File([await res.blob()],({lake:'Mountain lake',coast:'Sunset coast',hills:'Balloon valley'})[sample]+'.mp4')
+      file=new File([await res.blob()],sample==='balloons'?'Balloon valley.png':({lake:'Mountain lake',coast:'Sunset coast'})[sample]+'.mp4')
     }
     if(runId!==id)return;
     filename=file.name;
-    const key=await send(file);
+    const photo=file.type.startsWith('image/')||/\.(jpe?g|webp|png)$/i.test(filename);
+    const key=await send(file,photo);
     if(id!==runId)return;
     job=key;upload=null;
     for(;;){
@@ -93,16 +99,17 @@ async function start(file,sample){
       if(runId!==id)return;
       if(s.state==='error')throw Error(s.error);
       if(s.state==='ready'){
+        if(s.info.photo){info=s.info;await startPhoto(s,id);return}
         info=s.info;areas=s.boxes.map(box=>({box,auto:true}));$('track').checked=s.track;
         $('time').max=Math.max(0,info.duration-.05);$('time').value=s.time;$('duration').textContent=stamp(info.duration);
-        document.querySelector('.filename').textContent=filename;
+        document.querySelector('#editor .filename').textContent=filename;
         document.querySelector('.meta').textContent=info.w+' × '+info.h+'  ·  '+stamp(info.duration)+'  ·  '+(info.audio.length?'Audio included':'No audio');
         $('exportInfo').textContent=info.w+' × '+info.h;
         after=s.track||areas.length>0;
         show('editor');preview();return
       }
-      progress('Looking for watermarks','Checking eight frames for logos and sparkles…',s.progress);
-      await wait(380);if(runId!==id)return
+      progress('Looking for watermarks',photo?'Checking all four corners for sparkles…':'Checking eight frames for logos and sparkles…',s.progress);
+      await wait(photo?110:380);if(runId!==id)return
     }
   }catch(e){if(runId===id){reset();error(e.message)}}
 }

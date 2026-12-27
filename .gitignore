@@ -9,6 +9,9 @@ lib/
 *.log
 *.zip
 *.video
+*.image
+*.onnx
+*.part
 *.mov
 *.mkv
 *.webm

@@ -1,0 +1,9 @@
+LaMa (big-lama) image reconstruction model
+Original project https://github.com/advimman/lama
+ONNX conversion by Carve https://huggingface.co/Carve/LaMa-ONNX
+Revision c3c0c9e468934d62e79c329e35d82dd09ff8c444
+download_model.py saves unmodified lama_fp32.onnx as lama.onnx
+SHA256 1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6
+Apache License 2.0 (see Apache-2.0.txt)
+
+Python packages installed in lib include their own notices.
